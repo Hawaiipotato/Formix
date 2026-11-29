@@ -14,6 +14,15 @@
 
 如果提示“权限不够”，请在当前目录运行 `chmod u+x ./Formix` 后重试。如果仍无法执行，请确认解压位置允许执行程序，并使用 Linux 的归档管理器或 `tar -xzf 文件名.tar.gz` 重新解压原包。
 
+在精简安装的 Ubuntu 桌面环境中，如果终端提示 Qt 无法加载 `xcb`，可安装所需的图形运行库后重试：
+
+```sh
+sudo apt update
+sudo apt install libegl1 libgl1 libopengl0 libglib2.0-0 libdbus-1-3 libfontconfig1 libfreetype6 libx11-6 libx11-xcb1 libxext6 libxrender1 libxi6 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render0 libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 libsm6 libice6 libxinerama1 libcups2 libcairo2 libnss3 libnspr4 libdbus-glib-1-2 libgomp1
+```
+
+若仍无法启动，在终端运行 `QT_DEBUG_PLUGINS=1 ./Formix`，并在反馈时提供输出。
+
 ## 首次转换
 
 添加文件，选择目标格式，核对“保存到”（Save to）的路径，再开始处理。使用需要额外引擎的图片或文档功能时，按提示进入设置下载 libvips 或 LibreOffice。需要识别扫描件或图片中的文字时，在设置中选择并下载相应的 OCR 模型。

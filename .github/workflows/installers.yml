@@ -167,7 +167,16 @@ jobs:
           mkdir -p "$folder/logs" "$folder/reports"
           exec > >(tee "$folder/logs/compatibility.log") 2>&1
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libfuse2t64
+          sudo apt-get install -y xvfb xauth
+          if [[ "$FORMAT" != deb ]]; then
+            sudo apt-get install -y libegl1 libgl1 libopengl0 libglib2.0-0 \
+            libdbus-1-3 libfontconfig1 libfreetype6 libx11-6 libx11-xcb1 libxext6 \
+            libxrender1 libxi6 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 \
+            libxcb-xkb1 libsm6 libice6 libxinerama1 libcups2 libcairo2 libnss3 \
+            libnspr4 libdbus-glib-1-2 libgomp1 libasound2t64 libfuse2t64
+          fi
           case "$FORMAT" in
             deb) sudo apt-get install -y "$PWD"/dist/*.deb; app=/usr/bin/formix ;;
             appimage)
@@ -179,10 +188,25 @@ jobs:
               tar -xf dist/*.tar.gz -C "$RUNNER_TEMP/Portable Formix"
               app=$(realpath "$RUNNER_TEMP/Portable Formix"/*/Formix) ;;
           esac
+          if [[ "$FORMAT" == deb ]]; then
+            plugin=/opt/formix/python/lib/python3.11/site-packages/PySide6/Qt/plugins/platforms/libqxcb.so
+          elif [[ "$FORMAT" == tar.gz ]]; then
+            plugin="${app%/Formix}/python/lib/python3.11/site-packages/PySide6/Qt/plugins/platforms/libqxcb.so"
+          fi
+          if [[ -n "${plugin:-}" ]]; then
+            ldd "$plugin" | tee "$folder/logs/xcb-dependencies.log"
+            if ldd "$plugin" | grep -F 'not found'; then
+              echo 'Qt xcb dependencies are missing' >&2
+              exit 1
+            fi
+          fi
           export FORMIX_CI_CONTROL="$PWD/$folder/reports/control.json"
           python3 -c 'import json,os,pathlib; p=pathlib.Path(os.environ["FORMIX_CI_CONTROL"]); p.write_text(json.dumps(dict(phase="verify",report=str(p.parent/"launch.json"),screenshots=str(p.parents[1]/"screenshots"),close=True)))'
           cd "$RUNNER_TEMP"
-          timeout 180 xvfb-run -a env QT_QPA_PLATFORM=xcb "$app"
+          if ! timeout 180 xvfb-run -a env QT_QPA_PLATFORM=xcb QT_DEBUG_PLUGINS=1 "$app" > "$GITHUB_WORKSPACE/$folder/logs/qt-plugins.log" 2>&1; then
+            cat "$GITHUB_WORKSPACE/$folder/logs/qt-plugins.log"
+            exit 1
+          fi
           python3 -c 'import json,os,pathlib; p=pathlib.Path(os.environ["FORMIX_CI_CONTROL"]); r=json.loads((p.parent/"launch.json").read_text()); assert r["visible"] and r["exposed"]'
       - uses: actions/upload-artifact@v4
         if: always()
