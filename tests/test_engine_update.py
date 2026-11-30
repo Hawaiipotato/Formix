@@ -12,6 +12,20 @@ from formix import engine_install, engine_update, runtime_paths
 
 
 class EngineUpdateTests(unittest.TestCase):
+    def test_download_switches_mirror_after_invalid_or_interrupted_response(self):
+        body = b"verified engine data"
+        asset = dict(name="test.whl", version="1.2", url="https://primary.invalid/file",
+                     mirrors=["https://mirror.invalid/file"], size=len(body),
+                     sha256=hashlib.sha256(body).hexdigest())
+        for first in (b"x" * (len(body) + 1), b"corrupt", OSError("connection lost")):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as tmp:
+                responses = [first if isinstance(first, Exception) else io.BytesIO(first), io.BytesIO(body)]
+                with patch.object(engine_update, "cache_folder", return_value=Path(tmp)), \
+                     patch.object(engine_update, "engine_release", return_value=asset), \
+                     patch.object(engine_update, "request", side_effect=responses):
+                    path = Path(engine_update.fetch_engine("ffmpeg", "1.2", lambda *_: None))
+                    self.assertEqual(path.read_bytes(), body)
+
     def test_download_checks_bytes_and_reuses_only_a_verified_cache(self):
         body = b"F" * (1024 * 1024 + 10)
         asset = dict(name="test.whl", version="1.2", url="unused", size=len(body),

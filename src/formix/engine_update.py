@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 from pathlib import Path
 if __package__:
@@ -185,30 +186,31 @@ def fetch_engine(component, version, progress):
             progress("verify")
         if not verified(target, asset):
             partial = Path(tmp) / target.name
-            received = 0
-            last = -1
             progress("download", 0)
             urls = list(dict.fromkeys([asset["url"], *asset.get("mirrors", [])]))[:6]
-            for index, url in enumerate(urls):
+            errors = []
+            for url in urls:
+                received = 0
+                last = -1
                 try:
-                    response = request(url)
+                    with request(url) as response, partial.open("wb") as output:
+                        while chunk := response.read(1024 * 1024):
+                            output.write(chunk)
+                            received += len(chunk)
+                            if received > asset["size"]:
+                                raise ValueError(f"size exceeds expected {asset['size']} bytes")
+                            percent = received * 100 // max(1, asset["size"])
+                            if percent != last:
+                                progress("download", percent)
+                                last = percent
+                    progress("verify")
+                    if not verified(partial, asset):
+                        raise ValueError(f"size or SHA-256 mismatch: received {received} bytes, expected {asset['size']}")
                     break
-                except urllib.error.URLError:
-                    if index + 1 == len(urls):
-                        raise
-            with response, partial.open("wb") as output:
-                while chunk := response.read(1024 * 1024):
-                    output.write(chunk)
-                    received += len(chunk)
-                    if received > asset["size"]:
-                        raise ValueError("安装包完整性检查失败")
-                    percent = received * 100 // max(1, asset["size"])
-                    if percent != last:
-                        progress("download", percent)
-                        last = percent
-            progress("verify")
-            if not verified(partial, asset):
-                raise ValueError("安装包完整性检查失败")
+                except (OSError, urllib.error.URLError, ValueError) as error:
+                    errors.append(f"{urllib.parse.urlsplit(url).netloc}: {error}")
+            else:
+                raise ValueError("安装包下载或完整性检查失败: " + "; ".join(errors))
             partial.replace(target)
         record = dict(component=component, platform=SLUG, version=version, file=target.name, sha256=asset["sha256"])
         receipt = Path(tmp) / "version.json"
