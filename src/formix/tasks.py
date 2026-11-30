@@ -284,6 +284,8 @@ class TaskService(QObject):
                 encoder_info=codecs.get(codec) if hardware_mode in {"auto","gpu","hybrid"} and codec else None
                 self.hardware_encoder=encoder_info[0] if encoder_info else None
                 self.hardware_device=encoder_info[1] if encoder_info else None
+                if name == "视频转换" and self.hardware_encoder != "h264_nvenc":
+                    self.hardware_encoder = self.hardware_device = None
                 self.hardware_decode = self.hardware_encoder == "h264_nvenc" and hardware_mode in {"auto", "gpu"}
                 cmd,self.out=plan(name,src,option,audio,self.stage,self.models,
                                   hardware_encoder=self.hardware_encoder,hardware_device=self.hardware_device,
@@ -405,7 +407,7 @@ class TaskService(QObject):
             percent = self.ncm_progress_percent
         self.progress.emit(percent)
 
-    def retry_media_job(self, *, reduced_metadata=False, transcode=False):
+    def retry_media_job(self, *, reduced_metadata=False, transcode=False, pixel_format=False):
         try:
             if self.proc:
                 self.proc.deleteLater()
@@ -417,6 +419,11 @@ class TaskService(QObject):
                 self.compression_params["video_transcode"] = True
                 # Avoid implicit pixel-format conversion on the lossless path.
                 self.hardware_decode = False
+            elif pixel_format:
+                self.compression_params["video_pixel_format"] = "yuv444p"
+                self.hardware_decode = False
+                self.hardware_encoder = self.hardware_device = None
+                self.hardware_fallback = True
             elif reduced_metadata:
                 self.reduced_metadata = True
             else:
@@ -435,7 +442,13 @@ class TaskService(QObject):
             self._stderr_buffer=""
             self._stdout_buffer=""
             self._progress_values={}
-            self.log_conversion("直接封装失败，尝试无损转码（文件可能增大）；音频保持原编码。" if transcode else self.parent().t("metadata_retry" if reduced_metadata else "video_gpu_fallback"))
+            if pixel_format:
+                message = "输入像素格式不受编码器支持，正在转换为 yuv444p 并使用 CPU 无损编码；音频保持原编码。"
+            elif transcode:
+                message = "直接封装失败，尝试无损转码（文件可能增大）；音频保持原编码。"
+            else:
+                message = self.parent().t("metadata_retry" if reduced_metadata else "video_gpu_fallback")
+            self.log_conversion(message)
             self.progress.emit(-1)
             self.start_process(cmd)
             return True
@@ -695,6 +708,11 @@ class TaskService(QObject):
                 return
         if code and getattr(self, "stream_copy_attempt", False) and not self.cancelled and not self.timed_out:
             if self.retry_media_job(transcode=True):
+                return
+        if (code and self.job_name == "视频转换" and not self.cancelled and not self.timed_out
+                and not self.compression_params.get("video_pixel_format")
+                and re.search(rb"Specified pixel format yuvj?(?:410|411|440)p is not supported", self.error)):
+            if self.retry_media_job(pixel_format=True):
                 return
         if (code or gpu_output_missing) and self.hardware_encoder and not self.hardware_fallback and not self.cancelled and not self.timed_out:
             if self.retry_media_job():

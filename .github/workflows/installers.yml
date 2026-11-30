@@ -145,6 +145,41 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
           compression-level: 0
+      - name: Upload Windows installer directly
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.exe
+          archive: false
+          if-no-files-found: error
+      - name: Upload macOS installer directly
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.pkg
+          archive: false
+          if-no-files-found: error
+      - name: Upload Debian package directly
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.deb
+          archive: false
+          if-no-files-found: error
+      - name: Upload AppImage directly
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.AppImage
+          archive: false
+          if-no-files-found: error
+      - name: Upload portable Linux package directly
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.tar.gz
+          archive: false
+          if-no-files-found: error
   ubuntu-compatibility:
     needs: build
     runs-on: ubuntu-24.04

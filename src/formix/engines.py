@@ -67,15 +67,15 @@ def document_targets_for_sources(sources):
     return [target for target in PAGES["文档转换"] if target in (compatible or set())]
 
 
-def lossless_video_args(container, encoder=None):
+def lossless_video_args(container, encoder=None, pixel_format=None):
     """Never silently use a lossy preset for a format-only conversion."""
     if container == "webm":
-        return ["-c:v", "libvpx-vp9", "-lossless", "1", "-pix_fmt", "+"]
+        return ["-c:v", "libvpx-vp9", "-lossless", "1", "-pix_fmt", pixel_format or "+"]
     if container not in {"mp4", "mkv", "mov", "avi", "ts", "m3u8"}:
         raise ValueError("目标格式无法直接封装当前编码，且未提供可靠的无损转码方式；请改用 MKV 或 MP4。原文件未修改。")
     if encoder == "h264_nvenc":
-        return ["-c:v", encoder, "-preset", "p1", "-tune", "lossless", "-rc", "constqp", "-qp", "0", "-pix_fmt", "+"]
-    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "0", "-pix_fmt", "+"]
+        return ["-c:v", encoder, "-preset", "p1", "-tune", "lossless", "-rc", "constqp", "-qp", "0", "-pix_fmt", pixel_format or "+"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "0", "-pix_fmt", pixel_format or "+"]
 
 
 def hardware_video_args(encoder, quality=26):
@@ -351,7 +351,7 @@ def plan(page, src, option, audio, stage, models, hardware_encoder=None, hardwar
         playlist = stage / (stem + ".m3u8")
         segments = out_dir / (stem + "_%05d.ts")
         args += ["-map", "0:V:0", "-map", "0:a?"]
-        args += ["-c:v", "copy"] if copy_video else lossless_video_args(ext, hardware_encoder)
+        args += ["-c:v", "copy"] if copy_video else lossless_video_args(ext, hardware_encoder, compression_params.get("video_pixel_format"))
         threads = str(media_threads())
         args += metadata_args + ["-threads", threads, "-c:a", "copy",
                  "-f", "hls", "-hls_time", "6", "-hls_playlist_type", "vod",
@@ -374,7 +374,7 @@ def plan(page, src, option, audio, stage, models, hardware_encoder=None, hardwar
             "3gp": ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"],
         }
         if page == "视频转换":
-            args += ["-c", "copy"] if copy_video else lossless_video_args(ext, hardware_encoder) + ["-c:a", "copy"]
+            args += ["-c", "copy"] if copy_video else lossless_video_args(ext, hardware_encoder, compression_params.get("video_pixel_format")) + ["-c:a", "copy"]
         elif hardware_encoder and ext in HARDWARE_VIDEO_CONTAINERS:
             args += hardware_video_args(hardware_encoder)
             args += ["-c:a", "libopus" if ext == "webm" else "aac"]
