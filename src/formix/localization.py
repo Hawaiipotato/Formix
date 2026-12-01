@@ -214,6 +214,7 @@ TEXT = {
     "extract_content": ("提取内容", "擷取內容", "Extract", "抽出内容", "추출 항목", "Извлечь", "Extraire"),
     "save_to": ("保存到", "儲存至", "Save to", "保存先", "저장 위치", "Сохранить в", "Enregistrer dans"),
     "choose_folder": ("选择文件夹", "選擇資料夾", "Choose folder", "フォルダーを選択", "폴더 선택", "Выбрать папку", "Choisir un dossier"),
+    "output_access_denied": ("无法保存，请选择可写入的文件夹", "無法儲存，請選擇可寫入的資料夾", "Cannot save. Choose a writable folder", "保存できません。書き込み可能なフォルダーを選択してください", "저장할 수 없습니다. 쓰기 가능한 폴더를 선택하세요", "Не удалось сохранить. Выберите доступную для записи папку", "Enregistrement impossible. Choisissez un dossier accessible en écriture"),
     "start": ("开始处理", "開始處理", "Start processing", "処理を開始", "처리 시작", "Начать обработку", "Lancer le traitement"),
     "pause": ("暂停", "暫停", "Pause", "一時停止", "일시 정지", "Пауза", "Pause"),
     "resume": ("继续", "繼續", "Resume", "再開", "재개", "Продолжить", "Reprendre"),

@@ -12,14 +12,14 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal, QProcess, QTimer
 if __package__:
     from .diagnostics import event, logger, setup
-    from .runtime_paths import missing_runtime, ROOT
+    from .runtime_paths import SYSTEM, missing_runtime, conversion_cache_root
     from .engines import hardware_codec_for, plan, WORKER
     from .background_work import cleanup_path, run_background
     from .model_store import publish_model
     from .process_utils import timeout_setting
 else:
     from diagnostics import event, logger, setup
-    from runtime_paths import missing_runtime, ROOT
+    from runtime_paths import SYSTEM, missing_runtime, conversion_cache_root
     from engines import hardware_codec_for, plan, WORKER
     from background_work import cleanup_path, run_background
     from model_store import publish_model
@@ -58,11 +58,11 @@ def create_stage(folder, prefix):
 
 
 def prepare_conversion_output(requested):
-    cache = ROOT/'cache'
+    cache = conversion_cache_root()
     cache.mkdir(parents=True, exist_ok=True)
     stage = create_stage(cache, '.formix-')
     event('conversion_cache_created', stage=stage, destination=requested)
-    return Path(requested), stage
+    return Path(requested) if requested is not None else cache, stage
 
 
 def move_completed_file(source, destination):
@@ -276,7 +276,7 @@ class TaskService(QObject):
                 self.job_name,self.job_source,self.job_option,self.job_audio=name,src,option,audio
                 if name == "视频转换" and not Path(src).is_file():
                     raise FileNotFoundError(f"输入视频不存在或无法访问：{src}")
-                folder, self.stage = prepare_conversion_output(ROOT / "cache" if name == "图片提取文字" and option == "copy" else folder)
+                folder, self.stage = prepare_conversion_output(None if name == "图片提取文字" and option == "copy" else folder)
                 self.output_folder=folder
                 video_pages={"视频转换","视频压缩","M3U8 合成","音视频合并"}
                 codecs=getattr(self.parent(),"hardware_video_encoders",{})
@@ -739,6 +739,17 @@ class TaskService(QObject):
                     return [audio_dest, video_dest]
                 return self.commit_hls_output() if self.directory_output else publish_file(self.out, self.base)
             def published(destination, error):
+                if SYSTEM == 'Darwin' and isinstance(error, PermissionError) and not self.closing:
+                    from PySide6.QtWidgets import QFileDialog
+                    event('output_folder_picker_requested', task=self.task_id, destination=self.base)
+                    selected = QFileDialog.getExistingDirectory(self.parent(), self.parent().t('output_access_denied'), str(Path.home()))
+                    if selected and not self.closing:
+                        self.base = Path(selected) / self.base.name
+                        run_background(publish, finish_publication)
+                        return
+                finish_publication(destination, error)
+
+            def finish_publication(destination, error):
                 self.finalizing = False
                 self._publication_complete = True
                 self._publication_error = error

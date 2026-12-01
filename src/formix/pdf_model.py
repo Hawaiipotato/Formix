@@ -54,7 +54,7 @@ def blocks(value, table_parser):
 
 
 def convert(doc, out, models, recognize, raster, progress, source=None):
-    result = _convert(doc,out,models,recognize,raster,progress,source)
+    result = write_document(doc,out,models,recognize,raster,progress,source)
     if __package__:
         from .pdf_authorship import finalize_authorship
     else:
@@ -63,7 +63,7 @@ def convert(doc, out, models, recognize, raster, progress, source=None):
     return result
 
 
-def _convert(doc, out, models, recognize, raster, progress, source=None):
+def write_document(doc, out, models, recognize, raster, progress, source=None):
     if __package__:
         from .worker import markdown_table_rows, write_recognized_word
         from .output_safety import csv_text

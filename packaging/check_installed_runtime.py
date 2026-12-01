@@ -45,7 +45,36 @@ def check(interpreter):
                        timeout=60)
     print('Installed pip and offline dependency install/import PASS', flush=True)
 
+def check_macos_conversion(resources):
+    import shutil
+    import wave
+    sys.path.insert(0, str(resources))
+    from formix.engines import plan
+    from formix.runtime_paths import macos_cache_root
+    from formix.tasks import prepare_conversion_output, publish_file
+    with tempfile.TemporaryDirectory() as output:
+        source = Path(output) / 'sample.wav'
+        with wave.open(str(source), 'wb') as wav:
+            wav.setparams((1, 2, 8000, 0, 'NONE', ''))
+            wav.writeframes(bytes(16000))
+        destination, stage = prepare_conversion_output(output)
+        try:
+            assert not stage.resolve().is_relative_to(resources.resolve())
+            assert stage.parent == macos_cache_root() / 'conversion'
+            cmd, encoded = plan('音频转换', source, 'flac', None, stage, None)
+            run_checked(cmd, timeout=60)
+            saved = publish_file(encoded, destination / 'sample.flac')
+            assert saved.read_bytes().startswith(b'fLaC')
+        finally:
+            shutil.rmtree(stage)
+    print('Installed FFmpeg conversion and publication PASS', flush=True)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('interpreter')
-    check(parser.parse_args().interpreter)
+    parser.add_argument('--macos-resources', type=Path)
+    args = parser.parse_args()
+    check(args.interpreter)
+    if args.macos_resources:
+        check_macos_conversion(args.macos_resources)

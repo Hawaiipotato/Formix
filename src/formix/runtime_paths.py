@@ -29,6 +29,21 @@ else:
 FEED = "https://api.github.com/repos/xiaofa520/Formix/releases/latest"
 
 
+def macos_cache_root():
+    from PySide6.QtCore import QStandardPaths
+    # Headless workers do not inherit the GUI's Qt application name.
+    location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericCacheLocation)
+    if not location:
+        raise OSError("Cannot locate the macOS cache directory")
+    return Path(location) / "Formix"
+
+
+def conversion_cache_root():
+    if SYSTEM == "Darwin":
+        return macos_cache_root() / "conversion"
+    return ROOT / "cache"
+
+
 def script_path(name):
     """Resolve subprocess entry points in source and bytecode-only releases."""
     source = MODULE_ROOT / name
@@ -135,7 +150,10 @@ def use_worker_modules(component):
 
 
 def ncm_cache_dir():
-    """Return a writable NCM source cache, preferring the project root."""
+    if SYSTEM == "Darwin":
+        folder = macos_cache_root() / "ncm"
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
     preferred = ROOT / "cache" / "ncm"
     try:
         preferred.mkdir(parents=True, exist_ok=True)
@@ -146,8 +164,6 @@ def ncm_cache_dir():
     except OSError:
         if SYSTEM == "Windows":
             base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
-        elif SYSTEM == "Darwin":
-            base = Path.home() / "Library/Caches"
         else:
             base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
         fallback = base / "Formix" / "cache" / "ncm"

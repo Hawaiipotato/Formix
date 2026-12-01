@@ -30,21 +30,17 @@ def local_font_directories():
             home / ".fonts", Path("/usr/local/share/fonts")]
 
 
-def interface_families(settings):
+def interface_families(baseline, saved_family):
     installed = {f for f in QFontDatabase.families()
                  if not f.startswith("@") and not QFontDatabase.isPrivateFamily(f)}
-    baseline_key = "interface/knownFonts/" + sys.platform
-    if not settings.contains(baseline_key):
-        settings.setValue(baseline_key, sorted(installed))
-    baseline = settings.value(baseline_key, type=list)
     common = [f for f in COMMON.get(sys.platform, ()) if f in installed]
     if sys.platform == "win32":
         for localized, english in (("微软雅黑", "Microsoft YaHei"), ("宋体", "SimSun"),
                                    ("黑体", "SimHei"), ("楷体", "KaiTi"), ("仿宋", "FangSong")):
             if localized not in installed and english in installed:
                 common.append(english)
-    extras = installed.difference(baseline)
-    extras.add(settings.value("interface/fontFamily", "", type=str))
+    extras = installed.difference(baseline) if baseline is not None else set()
+    extras.add(saved_family)
     if sys.platform == "win32":
         # Per-user font shortcuts can reference files outside the Fonts folder.
         import winreg
@@ -63,4 +59,4 @@ def interface_families(settings):
                     face = QRawFont(str(path), 13)
                     if face.isValid():
                         extras.add(face.familyName())
-    return common + sorted((installed & extras).difference(common), key=str.casefold)
+    return common + sorted((installed & extras).difference(common), key=str.casefold), sorted(installed)
