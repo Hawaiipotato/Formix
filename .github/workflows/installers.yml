@@ -85,6 +85,7 @@ jobs:
         run: |
           app="build/macos-$(python3 -c 'import platform; print("arm64" if platform.machine() == "arm64" else "x64")')-app"
           python3 packaging/stage.py "$VERSION"
+          QT_QPA_PLATFORM=cocoa "$app/python/bin/python3.11" -m unittest discover -s tests -p test_regressions.py -k test_first_window_applies_theme_once
           QT_QPA_PLATFORM=offscreen "$app/python/bin/python3.11" packaging/smoke.py "$app"
           bash packaging/unix.sh "$VERSION"
       - name: Upload macOS installer directly

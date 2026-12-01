@@ -1379,6 +1379,7 @@ class Window(QMainWindow):
         self.drop_scans = {}
         self.pending_drop_navigation = None
         self.setAcceptDrops(True)
+        self._awaiting_first_paint = True
         self.installEventFilter(self)
         for child in self.canvas.findChildren(QWidget):
             if child.acceptDrops():
@@ -1442,10 +1443,9 @@ class Window(QMainWindow):
         if self.appearance not in ("auto", "light", "dark"):
             self.appearance = "auto"
         QApplication.styleHints().colorSchemeChanged.connect(self.refresh_appearance)
-        self.refresh_appearance()
         self.update_appearance_icon()
-        self.refresh_model_state()
         self.retranslate()
+        self.refresh_appearance()
         if startup_checks:
             self.tasks.checking_engines.update(("ffmpeg", "libvips", "pdf", "libreoffice"))
         self.runtime_manual = set()
@@ -1812,6 +1812,9 @@ class Window(QMainWindow):
 
     def eventFilter(self, watched, event):
         kind = event.type()
+        if watched is self and kind == QEvent.Paint and self._awaiting_first_paint:
+            self._awaiting_first_paint = False
+            diagnostic_event("first_window_paint")
         if kind in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop):
             urls = event.mimeData().urls()
             if any(url.isLocalFile() for url in urls):
@@ -2037,6 +2040,7 @@ class Window(QMainWindow):
             self.log_stack.setCurrentIndex(index)
             self.update_log_buttons()
         if index == self.settings_index:
+            self.load_font_choices()
             self.refresh_model_state()
             if self.hardware_info is None and self.hardware_read is None:
                 self.hardware_read = HardwareRead()
@@ -2293,10 +2297,11 @@ class Window(QMainWindow):
         font_label.setBuddy(self.font_combo)
         self.font_combo.addItem(self.t("default_font"), "")
         self.font_combo.setItemData(0, "default_font", Qt.ItemDataRole.UserRole + 3)
-        for family in interface_families(self.language.settings):
-            self.font_combo.addItem(family, family)
         saved_font = self.language.settings.value("interface/fontFamily", "", type=str)
-        self.font_combo.setCurrentIndex(max(0, self.font_combo.findData(saved_font)))
+        if saved_font:
+            self.font_combo.addItem(saved_font, saved_font)
+            self.font_combo.setCurrentIndex(1)
+        self.font_choices_requested = False
         self.font_combo.currentIndexChanged.connect(self.change_font)
         font_row.addWidget(self.font_combo)
         appearance_layout.addLayout(font_row)
@@ -2553,7 +2558,6 @@ class Window(QMainWindow):
         self.model_size_process.errorOccurred.connect(self.model_size_query_error)
         self.model_combo.currentIndexChanged.connect(self.show_model_selection)
         self.model_combo.activated.connect(self.select_pdf_model_explicitly)
-        self.query_selected_model_size()
 
         self.update_rows = []
         for section, components in (("engine_updates", ("ffmpeg", "libvips", "libreoffice")), ("app_updates", ("app",))):
@@ -2664,6 +2668,30 @@ class Window(QMainWindow):
         scale = min(self.width() / 1180, self.height() / 780) ** 0.5
         return max(11, min(18, round(13 * scale * target / max(1, actual))))
 
+    def load_font_choices(self):
+        if self.font_choices_requested:
+            return
+        self.font_choices_requested = True
+        settings = self.language.settings
+        key = "interface/knownFonts/" + sys.platform
+        baseline = settings.value(key, type=list) if settings.contains(key) else None
+        saved = self.font_combo.currentData()
+
+        def loaded(result, error):
+            if self.closing:
+                return
+            if error:
+                self.font_choices_requested = False
+                return
+            families, installed = result
+            if baseline is None:
+                settings.setValue(key, installed)
+            for family in families:
+                if family != saved:
+                    self.font_combo.addItem(family, family)
+
+        run_background(lambda: interface_families(baseline, saved), loaded)
+
     def apply_selected_font(self):
         app = QApplication.instance()
         font = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
@@ -2677,7 +2705,8 @@ class Window(QMainWindow):
         font.setPixelSize(size)
         app.setFont(font)
         app.setProperty("interfaceFontSize", size)
-        apply_theme(app, getattr(self, "_applied_dark", False))
+        if hasattr(self, "_applied_dark"):
+            apply_theme(app, self._applied_dark)
         for page in self.pages:
             page.destination.setFont(font)
 
@@ -2973,7 +3002,8 @@ class Window(QMainWindow):
         self.model_status_icon.setPixmap(self.model_icons[installed])
         self.model_status.setText(self.t("model_installed" if installed else "model_missing"))
         self.show_model_memory()
-        self.query_selected_model_size()
+        if self.stack.currentWidget() is self.settings_scroll:
+            self.query_selected_model_size()
         if self.model_stage:
             self.model_status.setText(self.t(self.model_stage))
         self.install_model_button.setEnabled(not installed and not locked and
@@ -3352,7 +3382,7 @@ def main():
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))
         app.setApplicationDisplayName(language.t("app_name"))
-    apply_theme(app)
+    app.setStyle("Fusion")
     window = Window(language)
     def activate_existing():
         while server.hasPendingConnections():

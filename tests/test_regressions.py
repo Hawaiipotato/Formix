@@ -45,6 +45,32 @@ class Parent(QObject):
 
 
 class RegressionTests(unittest.TestCase):
+    def test_first_window_applies_theme_once_and_defers_settings_work(self):
+        settings = QSettings(str(self.root / 'startup.ini'), QSettings.Format.IniFormat)
+        settings.setValue('interface/appearance', 'dark')
+        settings.setValue('interface/fontSize', 15)
+        with patch.object(main, 'apply_theme', wraps=main.apply_theme) as style, \
+             patch.object(main, 'interface_families', wraps=main.interface_families) as fonts, \
+             patch.object(main.Window, 'start_model_size_query') as query, \
+             patch.object(main.Window, 'make_default_output_directory', return_value=self.root):
+            window = main.Window(LanguageManager(settings), startup_checks=False)
+            try:
+                window.show()
+                self.assertTrue(QTest.qWaitForWindowExposed(window))
+                style.assert_called_once_with(APP, True)
+                self.assertEqual(APP.property('interfaceFontSize'), 15)
+                fonts.assert_not_called()
+                query.assert_not_called()
+                window.stack.setCurrentIndex(window.settings_index)
+                wait_for(lambda: settings.contains('interface/knownFonts/' + sys.platform), 15000)
+                window.stack.setCurrentIndex(0)
+                window.stack.setCurrentIndex(window.settings_index)
+                self.assertEqual(fonts.call_count, 1)
+                query.assert_called_once()
+            finally:
+                window.close()
+                APP.processEvents()
+
     def test_selected_pdf_model_survives_window_restart_and_ram_change(self):
         root=self.root
         class AuditWindow(main.Window):

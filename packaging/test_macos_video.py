@@ -1,5 +1,6 @@
 """Drive the installed Mac GUI from the disposable Actions runner."""
 import json
+from datetime import datetime
 import os
 from pathlib import Path
 import subprocess
@@ -37,6 +38,12 @@ def check_video(installed, state, control, logs, phase):
     assert os.geteuid() != 0, 'Video test requires an ordinary desktop user'
     ffmpeg = str(installed / 'vendor/ffmpeg')
     diagnostic = next((Path.home() / 'Library/Logs/Formix').glob(f"formix-*-{state['pid']}.log"))
+    records = diagnostic.read_text(encoding='utf-8').splitlines()
+    def timestamp(event):
+        record = next(line for line in records if f' {event} {{' in line)
+        return datetime.strptime(record[:23], '%Y-%m-%d %H:%M:%S,%f')
+    elapsed = (timestamp('first_window_paint') - timestamp('application_start')).total_seconds()
+    print(f'{phase}: application startup log to first window paint: {elapsed:.3f}s', flush=True)
     evidence = logs / f'{phase}-video.log'
     observer = logs.parents[2] / 'consent-observer'
     if not observer.exists():
