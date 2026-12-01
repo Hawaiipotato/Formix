@@ -13,26 +13,6 @@ def apple_script(script, *args):
                           text=True, capture_output=True, timeout=12)
 
 
-CHECK_CONSENT = """
-tell application "System Events"
-    repeat with agent in (every application process whose name is "UserNotificationCenter" or name is "SecurityAgent" or name is "CoreServicesUIAgent")
-        repeat with w in windows of agent
-            set messageText to ""
-            set denyButton to missing value
-            repeat with el in (entire contents of w)
-                if role of el is "AXStaticText" then set messageText to messageText & " " & (value of el as text)
-                if role of el is "AXButton" and name of el is in {"Don’t Allow", "Don't Allow", "不允许"} then set denyButton to contents of el
-            end repeat
-            if (messageText contains "Formix" or messageText contains "格式转换通" or messageText contains "Python") and (messageText contains "Documents" or messageText contains "文稿") and denyButton is not missing value then
-                click denyButton
-                return "observed and denied: " & messageText
-            end if
-        end repeat
-    end repeat
-end tell
-return "not observed"
-"""
-
 CHOOSE_FOLDER = """
 on run argv
     set targetPid to (item 1 of argv) as integer
@@ -58,6 +38,10 @@ def check_video(installed, state, control, logs, phase):
     ffmpeg = str(installed / 'vendor/ffmpeg')
     diagnostic = next((Path.home() / 'Library/Logs/Formix').glob(f"formix-*-{state['pid']}.log"))
     evidence = logs / f'{phase}-video.log'
+    observer = logs.parents[2] / 'consent-observer'
+    if not observer.exists():
+        subprocess.run(['swiftc', str(Path(__file__).with_name('macos_consent_probe.swift')),
+                        '-o', str(observer)], check=True, timeout=120)
     with tempfile.TemporaryDirectory(prefix='formix-video-') as work:
         work = Path(work)
         denied = work / 'read-only'
@@ -93,8 +77,10 @@ def check_video(installed, state, control, logs, phase):
                         selected.check_returncode()
                         picker_used = True
                     elif kind == 'documents' and consent == 'not observed':
-                        observed = apple_script(CHECK_CONSENT)
-                        consent = observed.stdout.strip() if not observed.returncode else 'observer unavailable: ' + observed.stderr.strip()
+                        observed = subprocess.run([str(observer)], text=True, capture_output=True, timeout=10)
+                        consent = observed.stdout.strip()
+                        if observed.returncode and not consent.startswith('observer unavailable'):
+                            raise RuntimeError('Could not inspect consent dialog: ' + observed.stderr)
                     time.sleep(0.4)
                 print('System consent:', consent, '\n' + journal, file=report, flush=True)
             assert 'task_finish {' in journal and '"outcome": "file_done"' in journal, evidence
