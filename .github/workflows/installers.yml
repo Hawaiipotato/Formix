@@ -10,7 +10,7 @@ on:
       platform:
         description: Platforms to build and test
         type: choice
-        options: [all, macOS]
+        options: [all, macOS, macOS-26]
         default: all
   push:
     tags: ["v*"]
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform == 'macOS' && '["macos-15"]' || '["windows-2022","macos-15","ubuntu-22.04"]') }}
+        os: ${{ fromJSON(inputs.platform == 'macOS-26' && '["macos-26"]' || inputs.platform == 'macOS' && '["macos-15"]' || '["windows-2022","macos-15","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -175,7 +175,7 @@ jobs:
           archive: false
           if-no-files-found: error
   ubuntu-compatibility:
-    if: inputs.platform != 'macOS'
+    if: "!startsWith(inputs.platform, 'macOS')"
     needs: build
     runs-on: ubuntu-24.04
     strategy:
