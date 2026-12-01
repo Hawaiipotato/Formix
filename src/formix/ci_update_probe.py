@@ -108,6 +108,17 @@ def attach(app, window, root, version):
             temporary.write_text(json.dumps(state), encoding='utf-8')
             temporary.replace(destination)
             reported = True
+        if command.get('video_test'):
+            case = command.pop('video_test')
+            temporary = control.with_suffix('.probe.tmp')
+            temporary.write_text(json.dumps(command), encoding='utf-8')
+            temporary.replace(control)
+            page = next(page for page in window.pages if page.name == '视频转换')
+            window.page_buttons.button(window.pages.index(page)).click()
+            page.files.setStringList([case['source']])
+            page.option.setCurrentIndex(page.option.findData('mkv'))
+            page.destination.setText(case['destination'])
+            page.enqueue()
         if command.get('download_asset'):
             from unittest.mock import patch
             from formix import engine_update

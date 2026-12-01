@@ -1126,8 +1126,8 @@ class Window(QMainWindow):
         available_model_ram = available_system_memory_gib()
         recommended_model = recommended_pdf_model(available_model_ram)
         legacy_model_root = Path(app_data) / "models"
-        # AppImage extract-and-run paths are writable but temporary.
-        preferred_model_root = legacy_model_root if os.environ.get('APPIMAGE') else ROOT / "models"
+        macos_release = sys.platform == 'darwin' and (ROOT / 'release.txt').is_file()
+        preferred_model_root = legacy_model_root if macos_release or os.environ.get('APPIMAGE') else ROOT / "models"
         try:
             preferred_model_root.mkdir(parents=True, exist_ok=True)
             probe = preferred_model_root / f".write-check-{os.getpid()}"
@@ -2072,6 +2072,9 @@ class Window(QMainWindow):
         else:
             documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
             target = Path(documents or Path.home()) / folder
+        if sys.platform == 'darwin':
+            # Creating the destination belongs to the user's save operation.
+            return target
         try:
             target.mkdir(parents=True, exist_ok=True)
         except OSError:

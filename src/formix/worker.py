@@ -769,10 +769,10 @@ def _pdf(src,out,models,image_format="PNG"):
     with pdfium.PdfDocument(str(src)) as doc:
         if model_ready and out.suffix.lower() in {'.docx', '.xlsx', '.csv', '.txt', '.md', '.html', '.pptx'}:
             if __package__:
-                from .pdf_model import convert
+                from .pdf_model import write_document
             else:
-                from pdf_model import convert
-            return convert(doc, out, models, recognize, raster, report_pdf_progress, source=src)
+                from pdf_model import write_document
+            return write_document(doc, out, models, recognize, raster, report_pdf_progress, source=src)
         print('PDF · 原生提取 / 页面渲染（未调用模型）', file=sys.stderr, flush=True)
         if out.suffix.lower() == ".xlsx":
             pdf_to_excel(src, out, doc, models)

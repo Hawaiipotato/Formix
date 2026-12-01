@@ -96,8 +96,9 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_conversion_stages_in_root_cache_without_touching_destination(self):
+        from formix import runtime_paths
         destination = self.root/'uncreated-output'
-        with patch.object(tasks, 'ROOT', self.root):
+        with patch.object(runtime_paths, 'ROOT', self.root), patch.object(runtime_paths, 'SYSTEM', 'Windows'):
             folder, stage = tasks.prepare_conversion_output(destination)
         self.assertEqual(folder, destination)
         self.assertEqual(stage.parent, self.root/'cache')
@@ -129,7 +130,8 @@ class RegressionTests(unittest.TestCase):
         service.out = service.stage/'result.docx'
         service.out.write_bytes(b'converted document')
         service.base = self.root/'published.docx'
-        with patch.object(tasks.os, 'replace', side_effect=PermissionError('permission changed')):
+        with patch.object(tasks.os, 'replace', side_effect=PermissionError('permission changed')), \
+             patch('PySide6.QtWidgets.QFileDialog.getExistingDirectory', return_value=''):
             service.done(0)
             wait_for(lambda:service.active_job is None)
         self.assertEqual(service.results['conversion_failed'], 1)
@@ -191,6 +193,79 @@ class RegressionTests(unittest.TestCase):
                 tasks.prepare_conversion_output(self.root)
             self.assertEqual(error.exception.errno, errno.ENOSPC)
             create.assert_called_once()
+
+    def test_macos_conversion_cache_is_outside_application_bundle(self):
+        from formix import runtime_paths
+        from PySide6.QtCore import QStandardPaths
+        cache = self.root / 'user-cache'
+        with patch.object(runtime_paths, 'SYSTEM', 'Darwin'), \
+             patch.object(QStandardPaths, 'writableLocation', return_value=str(cache)):
+            destination, stage = tasks.prepare_conversion_output(self.root / 'output')
+            self.assertEqual(destination, self.root / 'output')
+            self.assertEqual(stage.parent, cache / 'Formix/conversion')
+            source = stage / 'result.txt'
+            source.write_text('converted', encoding='utf-8')
+            published = tasks.publish_file(source, destination / 'result.txt')
+            self.assertEqual(published.read_text(encoding='utf-8'), 'converted')
+
+    def test_macos_cache_consumers_leave_writable_bundle_untouched(self):
+        from formix import engine_update, launcher, runtime_paths
+        from PySide6.QtCore import QStandardPaths
+        bundle = self.root / 'Formix.app/Contents/Resources'
+        bundle.mkdir(parents=True)
+        cache = self.root / 'Caches'
+        with patch.object(runtime_paths, 'SYSTEM', 'Darwin'), patch.object(runtime_paths, 'ROOT', bundle), \
+             patch.object(sys, 'platform', 'darwin'), patch.object(engine_update, 'ROOT', bundle), \
+             patch.object(QStandardPaths, 'writableLocation', return_value=str(cache)), \
+             patch.dict(os.environ), patch.object(tempfile, 'tempdir', tempfile.gettempdir()):
+            launcher.configure_temporary_storage(bundle)
+            for folder in (Path(tempfile.gettempdir()), runtime_paths.ncm_cache_dir(),
+                           engine_update.cache_folder('app'), tasks.prepare_conversion_output(None)[0]):
+                self.assertTrue(folder.is_dir() and folder.is_relative_to(cache))
+            self.assertEqual(list(bundle.iterdir()), [])
+
+    def test_office_metadata_replace_retries_temporary_windows_denial(self):
+        import zipfile
+        from formix import pdf_authorship
+        output = self.root / 'result.docx'
+        with zipfile.ZipFile(output, 'w') as archive:
+            archive.writestr('docProps/core.xml', '<properties/>')
+        replace = os.replace
+        lock = PermissionError('temporarily locked')
+        lock.winerror = 32
+        attempts = []
+        def locked_once(source, destination):
+            attempts.append(destination)
+            if len(attempts) == 1:
+                raise lock
+            replace(source, destination)
+        with patch.object(os, 'replace', locked_once):
+            pdf_authorship.finalize_authorship(None, output, author='Original')
+        self.assertEqual(attempts, [output, output])
+        with zipfile.ZipFile(output) as archive:
+            self.assertIn(b'Original', archive.read('docProps/core.xml'))
+
+    def test_macos_denied_output_retries_save_in_selected_folder(self):
+        service = tasks.TaskService(self.root / 'models', self.parent)
+        service.active_job = ('视频转换', self.root / 'input.mp4', 'mp4', '', self.root, 'cpu')
+        service.stage = self.root / 'stage'
+        service.stage.mkdir()
+        service.out = service.stage / 'movie.mp4'
+        service.out.write_bytes(b'converted')
+        service.base = self.root / 'denied/movie.mp4'
+        destination = self.root / 'selected'
+        publish = tasks.publish_file
+        def restricted(source, target):
+            if target.parent.name == 'denied':
+                raise PermissionError('output denied')
+            return publish(source, target)
+        with patch.object(tasks, 'SYSTEM', 'Darwin'), patch.object(tasks, 'publish_file', restricted), \
+             patch('PySide6.QtWidgets.QFileDialog.getExistingDirectory', return_value=str(destination)) as choose:
+            service.done(0)
+            wait_for(lambda: service.active_job is None)
+        choose.assert_called_once()
+        self.assertEqual(service.results['file_done'], 1)
+        self.assertEqual((destination / 'movie.mp4').read_bytes(), b'converted')
 
     def test_denied_stage_directory_does_not_retry_or_block_qt(self):
         with patch.object(Path, 'mkdir', side_effect=PermissionError('Access denied')) as mkdir:

@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -75,6 +76,13 @@ def finalize_authorship(source, output, author=None):
             Path(temporary).unlink(missing_ok=True)
             raise
     try:
-        os.replace(temporary, output)
+        for attempt in range(5):
+            try:
+                os.replace(temporary, output)
+                break
+            except PermissionError as exc:
+                if getattr(exc, 'winerror', None) not in (5, 32, 33) or attempt == 4:
+                    raise
+                time.sleep(0.05 * 2 ** attempt)
     finally:
         Path(temporary).unlink(missing_ok=True)

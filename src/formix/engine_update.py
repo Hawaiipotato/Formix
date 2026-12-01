@@ -15,10 +15,10 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 if __package__:
-    from .runtime_paths import ASSET, FEED, ROOT, SLUG, active_engine, app_version, engine_store, executable
+    from .runtime_paths import ASSET, FEED, ROOT, SLUG, active_engine, app_version, engine_store, executable, macos_cache_root
     from .engine_install import install
 else:
-    from runtime_paths import ASSET, FEED, ROOT, SLUG, active_engine, app_version, engine_store, executable
+    from runtime_paths import ASSET, FEED, ROOT, SLUG, active_engine, app_version, engine_store, executable, macos_cache_root
     from engine_install import install
 from packaging.tags import sys_tags
 from packaging.utils import parse_wheel_filename
@@ -35,11 +35,13 @@ def bundled_versions():
 
 
 def cache_folder(*parts):
+    if sys.platform == "darwin":
+        folder = macos_cache_root().joinpath(*parts)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
     base = ROOT / "cache"
     if sys.platform == "win32":
         fallback = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Formix" / "cache"
-    elif sys.platform == "darwin":
-        fallback = Path.home() / "Library" / "Caches" / "Formix"
     else:
         fallback = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "Formix"
     folder = (fallback if os.environ.get("APPIMAGE") else base).joinpath(*parts)

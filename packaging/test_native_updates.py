@@ -51,7 +51,8 @@ def check_installed_dependencies(system, installed, evidence, phase):
     interpreter = installed / ('runtime/Formix.exe' if system == 'Windows' else 'python/bin/python3.11')
     with (evidence / (phase + '-dependencies.log')).open('w') as output:
         subprocess.run([str(interpreter), '-I', str(ROOT / 'packaging/check_installed_runtime.py'),
-                        str(interpreter)], check=True, stdout=output, stderr=subprocess.STDOUT, timeout=240)
+                        str(interpreter), *(['--macos-resources', str(installed)] if system == 'Darwin' else [])],
+                       check=True, stdout=output, stderr=subprocess.STDOUT, timeout=300)
     from payload_integrity import verify
     verify(installed)
 
@@ -112,11 +113,17 @@ def main():
             before = wait_report(before_path, 180, control, process)
             assert before['version'] == '0.0.0'
             assert before['setting'] == 'keep-this-setting' and before['model_hash']
+            if system == 'Darwin':
+                assert Path(before['model']).resolve().is_relative_to(Path.home() / 'Library/Application Support')
+                from test_macos_video import check_video
+                check_video(installed, before, control, logs, 'initial')
             write_control(control, {'phase': 'verify', 'report': str(after_path), 'screenshots': str(evidence / 'screenshots'), 'update': str(package)})
             after = wait_report(after_path, control=control, process=process)
             assert after['pid'] != before['pid'], 'Old application was not replaced and restarted'
             assert after['version'] == args.version, after
             check_installed_dependencies(system, installed, logs, 'updated')
+            if system == 'Darwin':
+                check_video(installed, after, control, logs, 'updated')
             for key in ('root', 'setting', 'model', 'model_hash'):
                 assert before[key] == after[key], f'{key} was not preserved: {before} -> {after}'
             assert Path(after['root']).resolve() == installed.resolve(), 'Installation location changed'

@@ -7,6 +7,11 @@ on:
         required: true
         default: '1.2.9'
         type: string
+      platform:
+        description: Platforms to build and test
+        type: choice
+        options: [all, macOS]
+        default: all
   push:
     tags: ["v*"]
 permissions:
@@ -16,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15, ubuntu-22.04]
+        os: ${{ fromJSON(inputs.platform == 'macOS' && '["macos-15"]' || '["windows-2022","macos-15","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -82,6 +87,13 @@ jobs:
           python3 packaging/stage.py "$VERSION"
           QT_QPA_PLATFORM=offscreen "$app/python/bin/python3.11" packaging/smoke.py "$app"
           bash packaging/unix.sh "$VERSION"
+      - name: Upload macOS installer directly
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.pkg
+          archive: false
+          if-no-files-found: error
       - id: linux_bundle
         name: Stage and check Linux bundle
         if: runner.os == 'Linux'
@@ -134,29 +146,11 @@ jobs:
           name: Linux-upgrade-test-logs
           path: build/linux-update-test-logs/
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Formix-${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.pkg
-            dist/*.deb
-            dist/*.AppImage
-            dist/*.tar.gz
-          if-no-files-found: error
-          compression-level: 0
       - name: Upload Windows installer directly
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
           path: dist/*.exe
-          archive: false
-          if-no-files-found: error
-      - name: Upload macOS installer directly
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist/*.pkg
           archive: false
           if-no-files-found: error
       - name: Upload Debian package directly
@@ -181,6 +175,7 @@ jobs:
           archive: false
           if-no-files-found: error
   ubuntu-compatibility:
+    if: inputs.platform != 'macOS'
     needs: build
     runs-on: ubuntu-24.04
     strategy:
@@ -189,10 +184,11 @@ jobs:
         format: [appimage, deb, tar.gz]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: Formix-ubuntu-22.04
+          pattern: formix-linux-*-v*
           path: dist
+          merge-multiple: true
       - name: Launch released package as desktop user
         shell: bash
         env:
@@ -255,9 +251,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          pattern: Formix-*
+          pattern: formix-*-v*
           path: dist
           merge-multiple: true
       - name: Publish installers to GitHub Release

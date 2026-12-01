@@ -5,14 +5,15 @@ import shutil
 import tempfile
 
 if __package__:
-    from .runtime_paths import ROOT
+    from .runtime_paths import conversion_cache_root
 else:
-    from runtime_paths import ROOT
+    from runtime_paths import conversion_cache_root
 
 
 def run_pip(args, **kwargs):
     import psutil
-    root = ROOT / "cache" / "python" / "tmp"
+    cache = conversion_cache_root()
+    root = cache / "python" / "tmp"
     root.mkdir(parents=True, exist_ok=True)
     for previous in root.glob("install-*-*"):
         pid = previous.name.split("-", 2)[1]
@@ -23,8 +24,8 @@ def run_pip(args, **kwargs):
         env = dict(os.environ)
         env.update(kwargs.pop('env', {}) or {})
         env.update(TEMP=work, TMP=work, TMPDIR=work,
-                   PIP_CACHE_DIR=str((ROOT / 'cache' / 'python' / 'pip').resolve()),
-                   UV_CACHE_DIR=str((ROOT / 'cache' / 'python' / 'uv').resolve()))
+                   PIP_CACHE_DIR=str((cache / 'python' / 'pip').resolve()),
+                   UV_CACHE_DIR=str((cache / 'python' / 'uv').resolve()))
         return run_process(args, env=env, **kwargs)
 
 

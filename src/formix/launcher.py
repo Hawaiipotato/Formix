@@ -12,6 +12,9 @@ def configure_temporary_storage(root):
     """Keep application and inherited installer scratch files out of the project root."""
     import tempfile
     temporary = (root / 'cache' / 'python' / 'tmp').resolve()
+    if sys.platform == 'darwin':
+        from formix.runtime_paths import macos_cache_root
+        temporary = macos_cache_root() / 'python/tmp'
     try:
         if os.environ.get('APPIMAGE'):
             raise OSError('AppImage temporary extraction is not persistent storage')
@@ -19,10 +22,10 @@ def configure_temporary_storage(root):
         with tempfile.TemporaryFile(dir=temporary):
             pass
     except OSError:
-        if os.name == 'nt':
+        if sys.platform == 'darwin':
+            base = Path(tempfile.gettempdir())
+        elif os.name == 'nt':
             base = Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData/Local')
-        elif platform.system() == 'Darwin':
-            base = Path.home() / 'Library/Caches'
         else:
             base = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
         temporary = base / 'Formix/python/tmp'

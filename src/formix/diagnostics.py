@@ -122,8 +122,10 @@ def setup(directory=None):
         from runtime_paths import ROOT
     user_logs = Path(os.environ.get('LOCALAPPDATA') or os.environ.get('XDG_DATA_HOME')
                      or Path.home()/'.local/share')/'Formix/logs'
+    if sys.platform == 'darwin':
+        user_logs = Path.home() / 'Library/Logs/Formix'
     candidates = [Path(directory)] if directory else (
-        ([] if os.environ.get('APPIMAGE') else [ROOT/'logs']) +
+        ([] if sys.platform == 'darwin' or os.environ.get('APPIMAGE') else [ROOT/'logs']) +
         [user_logs, Path(tempfile.gettempdir())/'Formix/logs'])
     failures = []
     for folder in candidates:

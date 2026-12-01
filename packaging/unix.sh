@@ -15,7 +15,11 @@ SCRIPT
   chmod +x "$app/MacOS/Formix"
   cat > "$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.formix.desktop</string><key>CFBundleName</key><string>格式转换通</string><key>CFBundleDisplayName</key><string>格式转换通</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>$version</string><key>CFBundleExecutable</key><string>Formix</string></dict></plist>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.formix.desktop</string><key>CFBundleName</key><string>格式转换通</string><key>CFBundleDisplayName</key><string>格式转换通</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>$version</string><key>CFBundleExecutable</key><string>Formix</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Formix reads files you select in Documents and saves your converted files there.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Formix reads files you select on the Desktop and saves your converted files there.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Formix reads files you select in Downloads and saves your converted files there.</string>
+</dict></plist>
 PLIST
   QT_QPA_PLATFORM=offscreen "$app/Resources/python/bin/python3.11" packaging/smoke.py "$app/Resources"
   python3 packaging/payload_integrity.py write "$app/Resources"
